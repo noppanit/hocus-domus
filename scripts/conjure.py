@@ -276,7 +276,11 @@ def bake(name, ob, site, exposure):
     ob.select_set(True)
     bpy.context.view_layer.objects.active = ob
     bpy.context.scene.render.bake.margin = 2 if name.startswith("Crown") else 8
+    cycles = bpy.context.scene.cycles
+    usual = cycles.samples
+    cycles.samples = usual * 4 if name.startswith("Crown") else usual      # cleaning a noisy picture smears steps this small
     bpy.ops.object.bake(type="COMBINED", use_clear=True)
+    cycles.samples = usual
     for mat, node in nodes:
         mat.node_tree.nodes.remove(node)
     studio.denoise(image, site / f"{ob.name}.jpg", exposure)

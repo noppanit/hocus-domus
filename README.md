@@ -3,6 +3,8 @@
 <p align="center"><b>Say the word, see the room.</b><br>
 Try crown moulding in your own room, at its true size, and switch it on and off before you cut any wood.</p>
 
+![A made-up hall, four ways: bare, a crown on the walls, a crown in the raised ceiling, and both](examples/demo/demo.jpg)
+
 Describe your room in a short file. Hocus Domus checks that the moulding fits, renders it with real light, bakes a page you can
 walk around in, and writes the cutting list.
 

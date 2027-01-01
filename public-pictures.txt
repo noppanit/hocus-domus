@@ -1,0 +1,2 @@
+# Pictures someone has looked at and found safe to publish. Written by scripts/guard.py --approve
+941382c7501f56c24f054aadad3068abb3a69377fd91740075d253b741dde59a  examples/demo/demo.jpg
