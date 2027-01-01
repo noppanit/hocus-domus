@@ -1,0 +1,7 @@
+out/
+__pycache__/
+.DS_Store
+# Scans, photos and real rooms live outside this folder. These lines are only a second lock.
+/private/
+/captures/
+/rooms/

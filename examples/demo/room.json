@@ -1,0 +1,18 @@
+{
+  "room": {
+    "size": [2.4, 4.0, 2.8],
+    "floor": "oak",
+    "walls": "#d9d5c8",
+    "openings": [
+      {"wall": "north", "kind": "door", "from": 0.3, "to": 1.2, "head": 2.05},
+      {"wall": "north", "kind": "window", "from": 1.5, "to": 2.0, "sill": 0.9, "head": 2.05},
+      {"wall": "west", "kind": "window", "from": 1.1, "to": 2.5, "sill": 0.8, "head": 2.15}
+    ]
+  },
+  "sun": {"azimuth": 285, "height": 24},
+  "pieces": [],
+  "cameras": [
+    {"name": "hall", "from": [1.75, 0.3, 1.45], "to": [1.05, 3.9, 1.75], "lens": 20},
+    {"name": "corner", "from": [1.0, 1.9, 1.7], "to": [2.1, 3.9, 2.5], "lens": 32}
+  ]
+}

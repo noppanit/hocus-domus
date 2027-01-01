@@ -1,0 +1,77 @@
+{
+  "room": {
+    "size": [
+      1.81,
+      4.75,
+      2.87
+    ],
+    "floor": "#8a7868",
+    "walls": "#d6d1c6",
+    "openings": [
+      {
+        "wall": "north",
+        "kind": "door",
+        "from": 0.11,
+        "to": 1.15,
+        "head": 2.09
+      },
+      {
+        "wall": "north",
+        "kind": "window",
+        "from": 1.23,
+        "to": 1.66,
+        "sill": 0.86,
+        "head": 2.08
+      }
+    ]
+  },
+  "sun": {
+    "azimuth": 180,
+    "height": 35
+  },
+  "pieces": [],
+  "cameras": [
+    {
+      "name": "hall",
+      "from": [
+        0.95,
+        0.15,
+        1.5
+      ],
+      "to": [
+        0.9,
+        4.7,
+        1.72
+      ],
+      "lens": 20
+    },
+    {
+      "name": "corner",
+      "from": [
+        0.6,
+        2.4,
+        1.7
+      ],
+      "to": [
+        1.6,
+        4.7,
+        2.52
+      ],
+      "lens": 30
+    },
+    {
+      "name": "close",
+      "from": [
+        0.95,
+        3.6,
+        2.1
+      ],
+      "to": [
+        0.15,
+        4.7,
+        2.62
+      ],
+      "lens": 50
+    }
+  ]
+}

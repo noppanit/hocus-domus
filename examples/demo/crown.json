@@ -1,0 +1,13 @@
+{
+  "room": "room.json",
+  "measured": "estimated",
+  "tray": {"from": [0.45, 0.45], "to": [1.95, 3.55], "walls": 2.66},
+  "lights": [[1.2, 1.1], [1.2, 2.9]],
+  "stock": 2.44,
+  "options": [
+    {"name": "bare", "runs": []},
+    {"name": "walls", "runs": [{"where": "walls", "profile": "ogee"}]},
+    {"name": "tray", "runs": [{"where": "tray", "profile": "cove"}]},
+    {"name": "both", "runs": [{"where": "walls", "profile": "ogee"}, {"where": "tray", "profile": "cabinet"}]}
+  ]
+}
