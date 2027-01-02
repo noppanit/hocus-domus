@@ -1,0 +1,49 @@
+# A merge that changes the walk-through page puts the new page online, in front of the room that is there already.
+# The room is somebody's home, so it is never in git: scripts/publish.py takes it from the site itself.
+# Secrets: CLOUDFLARE_API_TOKEN (Account > Cloudflare Pages > Edit), CLOUDFLARE_ACCOUNT_ID, and PAGES_PROJECT,
+# the name of the Cloudflare Pages project, which is a secret only to keep the address out of the public log.
+name: Deploy page
+on:
+  push:
+    branches: [main]
+    paths: ["scripts/viewer/**"]
+  workflow_dispatch:
+permissions: {contents: read}
+concurrency: {group: deploy-page, cancel-in-progress: false}
+jobs:
+  deploy:
+    if: github.repository == 'noppanit/hocus-domus' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.13"}
+      - run: python scripts/guard.py && python tests/test_crown.py && python tests/test_guard.py && python tests/test_publish.py
+      - name: Take the room from the site and add the new page
+        env:
+          PROJECT: ${{ secrets.PAGES_PROJECT }}
+        run: |
+          if [ -z "$PROJECT" ]; then echo "::error::Add the secrets named at the top of deploy.yml"; exit 1; fi
+          python scripts/publish.py fetch "https://$PROJECT.pages.dev" "$RUNNER_TEMP/site"
+      - name: Install the tools
+        run: npm install --no-audit --no-fund --prefix "$RUNNER_TEMP/tool" wrangler@4.176.2 playwright-core@1.55.0
+      - name: Open it before it goes online
+        run: |
+          python -m http.server 8123 --bind 127.0.0.1 --directory "$RUNNER_TEMP/site" > /dev/null 2>&1 &
+          sleep 1
+          node .github/open-page.cjs "$RUNNER_TEMP/tool" http://127.0.0.1:8123/
+      - name: Publish
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PROJECT: ${{ secrets.PAGES_PROJECT }}
+          WRANGLER_SEND_METRICS: "false"
+        run: |
+          mkdir "$RUNNER_TEMP/empty" && cd "$RUNNER_TEMP/empty"       # wrangler also publishes a functions folder it finds where it runs
+          "$RUNNER_TEMP/tool/node_modules/.bin/wrangler" pages deploy "$RUNNER_TEMP/site" --project-name "$PROJECT" --branch main
+      - name: Check what is online
+        env:
+          PROJECT: ${{ secrets.PAGES_PROJECT }}
+        run: python scripts/publish.py check "https://$PROJECT.pages.dev" "$RUNNER_TEMP/site"
