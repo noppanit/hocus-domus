@@ -235,8 +235,8 @@ def plaster(colour):
     return made("Plaster " + colour, lambda name: quick(scanned(plain(name, colour, 0.88), "plaster", colour, relief=0.003, rough=0.88, contrast=0.3, mottle=0.015), kit.rgb(colour), 0.9))
 
 
-def joinery(colour=TRIM, dirt=0.15, soften=0.0012):
-    return made(f"Joinery {colour} {dirt} {soften}", lambda name: quick(worn(plain(name, colour, 0.4), dirt=dirt, smudge=0.12, soften=soften), kit.rgb(colour), 0.5))
+def joinery(colour=TRIM, dirt=0.15, smudge=0.12, soften=0.0012):
+    return made(f"Joinery {colour} {dirt} {smudge} {soften}", lambda name: quick(worn(plain(name, colour, 0.4), dirt=dirt, smudge=smudge, soften=soften), kit.rgb(colour), 0.5))
 
 
 def oak(colour, i):
@@ -633,6 +633,70 @@ def spread(light, good, rounds=12):
         light[new] = around(light)[new] / count[new][:, None]
         good |= new
     return fill(light, good)
+
+
+def crisp(path, amount=0.6):
+    """The light sharpening that every camera gives its pictures, in place."""
+    image = bpy.data.images.load(str(path), check_existing=False)
+    data = pixels(image).copy()
+    soft = np.pad(data[..., :3], ((2, 2), (2, 2), (0, 0)), mode="edge")
+    for axis in (0, 1):
+        soft = sum(w * np.roll(soft, k, axis) for k, w in ((-2, 0.06), (-1, 0.24), (0, 0.4), (1, 0.24), (2, 0.06)))
+    data[..., :3] = np.clip(data[..., :3] + amount * (data[..., :3] - soft[2:-2, 2:-2]), 0, 1)
+    put(image, data[..., :3])
+    image.filepath_raw, image.file_format = str(path), "PNG"
+    image.save()
+    bpy.data.images.remove(image)
+
+
+def along(light, good, reach):
+    """Smooth rows by themselves, `reach` pixels to each side. For a moulding whose length runs across the picture: light changes slowly
+    along it and within a millimetre across it, so this removes the noise that a denoiser can only trade for blurred steps."""
+    far = 3 * reach
+    weights = np.exp(-0.5 * (np.arange(-far, far + 1) / reach) ** 2).astype(np.float32)
+    total, seen = np.zeros_like(light), np.zeros(good.shape, np.float32)
+    source, mask = np.pad(np.where(good[..., None], light, 0), ((0, 0), (far, far), (0, 0))), np.pad(good.astype(np.float32), ((0, 0), (far, far)))
+    for i, w in enumerate(weights):
+        total += w * source[:, i:i + light.shape[1]]
+        seen += w * mask[:, i:i + light.shape[1]]
+    lit = seen > 1e-3
+    return np.where(lit[..., None], total / np.maximum(seen, 1e-3)[..., None], 0), lit
+
+
+def settled(light, mask, reach=5, spots=7, step=0.035, axes=(0, 1)):
+    """Plaster without the blotches a denoiser leaves. First spots smaller than `spots` pixels go, then each pixel is averaged with
+    those near it that are almost as bright, so the edges of sun and shadow stay. `step` is that difference, on the fourth root."""
+    peak = max(float(np.percentile(light, 99.9)), 1e-9)
+    v = np.clip(light / peak, 0, None).astype(np.float32) ** 0.25
+
+    def moved(a, by, axis):
+        return np.roll(a, by, axis)
+
+    if spots:
+        for axis in axes:
+            near = np.stack([moved(v, k, axis) for k in range(-(spots // 2), spots // 2 + 1)])
+            v = np.where(mask[..., None], np.partition(near, spots // 2, axis=0)[spots // 2], v)
+    for _ in range(2):
+        for axis in axes:
+            total, weight = np.zeros_like(v), np.zeros(v.shape[:2], np.float32)
+            for k in range(-2 * reach, 2 * reach + 1):
+                other = moved(v, k, axis)
+                w = np.exp(-0.5 * (k / reach) ** 2 - 0.5 * (np.abs(other - v).max(axis=2) / step) ** 2) * moved(mask, k, axis)
+                total += w[..., None] * other
+                weight += w
+            v = np.where(mask[..., None], total / np.maximum(weight, 1e-6)[..., None], v)
+    if spots:       # bounced light changes colour slowly; quick changes are noise, and show as pink and green once a dim wall is exposed
+        grey = v.mean(axis=2)
+        for axis in axes:
+            total, weight = np.zeros_like(v), np.zeros(v.shape[:2], np.float32)
+            for k in range(-36, 37, 3):
+                near = moved(grey, k, axis)
+                w = np.exp(-0.5 * (k / 18) ** 2 - 0.5 * ((near - grey) / 0.1) ** 2) * moved(mask, k, axis)
+                total += w[..., None] * (moved(v, k, axis) / np.maximum(near, 1e-3)[..., None])
+                weight += w
+            tint = total / np.maximum(weight, 1e-6)[..., None]
+            v = np.where(mask[..., None], tint * grey[..., None], v)
+    return v ** 4 * peak
 
 
 def grown(mask):

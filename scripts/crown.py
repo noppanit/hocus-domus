@@ -95,6 +95,22 @@ def profile(run):
     return [(a * k, b * k) for a, b in shape]
 
 
+EASED = 0.0005       # moulded edges and their paint are never knife-sharp; half a millimetre is a guess
+
+
+def eased(outline, by=EASED):
+    """The outline with its sharp corners cut a little, so that each step catches a thin line of light. It keeps its size."""
+    out = [outline[0]]
+    for a, p, b in zip(outline, outline[1:], outline[2:]):
+        before, after = math.dist(a, p), math.dist(p, b)
+        turn = abs(math.remainder(math.atan2(b[1] - p[1], b[0] - p[0]) - math.atan2(p[1] - a[1], p[0] - a[0]), math.tau))
+        if turn < math.radians(40):       # part of a curve
+            out.append(p)
+            continue
+        out += [tuple(v + (w - v) * min(by / long, 0.3) for v, w in zip(p, other)) for other, long in ((a, before), (b, after))]
+    return out + [outline[-1]]
+
+
 def size(outline):
     """(how far it comes out, how far it comes down)"""
     return max(a for a, _ in outline), max(b for _, b in outline)

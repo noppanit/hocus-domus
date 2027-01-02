@@ -61,7 +61,8 @@ try {
     for (const t of [map, rough]) { t.flipY = false; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); } map.colorSpace = THREE.SRGBColorSpace;
     const switches = new Switches(layers.map(l => ({ name: `${l.look}|${l.light}`, scale: l.scale }))), stack = { switches, layers }; stacks.push(stack);
     const material = mesh.material = new THREE.MeshStandardMaterial({ map, roughnessMap: rough, roughness: 1, metalness: 0 });
-    useBakedLight(material, { bakedLight: { value: stackPictures(images) }, bakedPower: { value: Array.from({ length: 32 }, (_, i) => switches.power[i] ?? new THREE.Vector3()) }, bakedCount: { value: layers.length } });
+    const light = stackPictures(images); light.generateMipmaps = true; light.minFilter = THREE.LinearMipmapLinearFilter; light.anisotropy = renderer.capabilities.getMaxAnisotropy();       // the thin steps of a crown would flicker from afar
+    useBakedLight(material, { bakedLight: { value: light }, bakedPower: { value: Array.from({ length: 32 }, (_, i) => switches.power[i] ?? new THREE.Vector3()) }, bakedCount: { value: layers.length } });
     for (const image of images) image.close?.();
     mesh.geometry.setAttribute('bakedUv', mesh.geometry.getAttribute('uv')); reflect(material);
   }
@@ -141,13 +142,20 @@ try {
   const aim = (from, to) => ({ x: from[0], y: from[1], eye: from[2], yaw: Math.atan2(-(to[0] - from[0]), to[1] - from[1]), pitch: Math.atan2(to[2] - from[2], Math.hypot(to[0] - from[0], to[1] - from[1])) });
   let yaw = aim([x, y, EYE], room.to).yaw, pitch = .12, eye = EYE, glide = null, back = null;
   for (let r = 0; !free(x, y) && r < 6; r += .05) for (let a = 0; a < 6.28 && !free(x, y); a += .4) { const nx = room.from[0] + r * Math.cos(a), ny = room.from[1] + r * Math.sin(a); if (free(nx, ny)) { x = nx; y = ny; } }
+  /** Close to the crown the camera sets itself for it, as a photographer would, so that the steps also read in dim light. */
+  let meter = false, aperture = 0, stops = 0; const near = () => $('#close').getAttribute('aria-pressed') === 'true', film = new THREE.WebGLRenderTarget(32, 24, { type: THREE.FloatType });
+  function expose() {
+    const dots = new Float32Array(32 * 24 * 4); renderer.setRenderTarget(film); renderer.render(scene, camera); renderer.readRenderTargetPixels(film, 0, 0, 32, 24, dots); renderer.setRenderTarget(null);
+    const light = Array.from({ length: 32 * 24 }, (_, i) => dots[i * 4] * .2126 + dots[i * 4 + 1] * .7152 + dots[i * 4 + 2] * .0722).sort((a, b) => a - b);
+    return Math.max(0, Math.min(3, Math.log2(.36 / Math.max(light[light.length >> 1], 1e-4)) - room.exposure));
+  }
   /** Step up to the crown and back. Walking or looking around takes over at once. */
   function closer(on) {
     const here = { x, y, eye, yaw, pitch, fov: camera.fov }; if (on) back = here;
-    const to = on ? { ...aim(room.close.from, room.close.to), fov: 24 } : back; $('#close').setAttribute('aria-pressed', on); if (!to) return;
-    to.yaw = yaw + Math.atan2(Math.sin(to.yaw - yaw), Math.cos(to.yaw - yaw)); glide = { from: here, to, at: FADE ? 0 : 1 }; wake();
+    const to = on ? { ...aim(room.close.from, room.close.to), fov: 2 * Math.atan(13.5 / (room.close.lens ?? 60) * Math.max(1, 1.1 / camera.aspect)) * 180 / Math.PI } : back; $('#close').setAttribute('aria-pressed', on); if (!to) return;
+    to.yaw = yaw + Math.atan2(Math.sin(to.yaw - yaw), Math.cos(to.yaw - yaw)); glide = { from: here, to, at: FADE ? 0 : 1 }; meter = true; wake();
   }
-  const stand = () => { if ($('#close').getAttribute('aria-pressed') === 'true') { $('#close').setAttribute('aria-pressed', false); glide = null; eye = EYE; camera.fov = 60; camera.updateProjectionMatrix(); } };
+  const stand = () => { if ($('#close').getAttribute('aria-pressed') === 'true') { $('#close').setAttribute('aria-pressed', false); glide = null; meter = true; eye = EYE; camera.fov = 60; camera.updateProjectionMatrix(); } };
   $('#close').hidden = !room.close; $('#close').onclick = () => closer($('#close').getAttribute('aria-pressed') !== 'true');
   const keys = new Set(), WAYS = { ArrowUp: [0, 1], KeyW: [0, 1], ArrowDown: [0, -1], KeyS: [0, -1], ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0] };
   addEventListener('keydown', e => {
@@ -174,8 +182,10 @@ try {
       x = mix('x'); y = mix('y'); eye = mix('eye'); yaw = mix('yaw'); pitch = mix('pitch'); camera.fov = mix('fov'); camera.updateProjectionMatrix(); if (glide.at === 1) glide = null;
     }
     camera.position.set(x, eye, -y); camera.rotation.set(pitch, yaw, 0, 'YXZ');
-    if (changing) { changing = fade(dt); if (!changing) stale = true; still.wake(); }
+    if (changing) { changing = fade(dt); if (!changing) stale = meter = true; still.wake(); }
     if (stale && !changing) { stale = false; mirror(); still.wake(); }
+    if (meter && !changing && !glide) { meter = false; aperture = near() ? expose() : 0; }
+    if (Math.abs(aperture - stops) > .002) { stops = FADE && Math.abs(aperture - stops) > .02 ? stops + (aperture - stops) * Math.min(1, dt * 7) : aperture; renderer.toneMappingExposure = 2 ** (room.exposure + stops); still.wake(); wake(); }
     still.draw(camera, () => renderer.render(scene, camera), changing);
     if (changing || glide || keys.size || !still.done) wake();       // at rest the picture sharpens for half a second, then nothing is drawn
   }

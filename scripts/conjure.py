@@ -24,7 +24,7 @@ parser.add_argument("--samples", type=int)
 parser.add_argument("--width", type=int)
 parser.add_argument("--camera")
 parser.add_argument("--size", type=int)
-parser.add_argument("--time", default="morning")
+parser.add_argument("--time")
 args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:])
 sys.path[:0] = [str(HERE), str(args.lava)]
 import crown
@@ -149,9 +149,9 @@ def crowns(option, room, design):
     parts = {}
     for run in option.get("runs", []):
         *rectangle, top = crown.loop(run["where"], design, room["size"])
-        outline = crown.profile(run)
+        outline = crown.eased(crown.profile(run))
         verts, faces = crown.sweep(rectangle, outline, top)
-        ob = finish.solid(f"Crown {run['where']}", verts, faces, finish.joinery(design.get("trim", finish.TRIM), dirt=0, soften=0))
+        ob = finish.solid(f"Crown {run['where']}", verts, faces, finish.joinery(design.get("trim", finish.TRIM), dirt=0, smudge=0, soften=0))
         rows(ob, rectangle, outline, top)
         parts[run["where"]] = ob
     return parts
@@ -272,15 +272,22 @@ def pictures(options, data, design, folder, out):
             first = build(options[0], data, design, folder)
             studio.set_up(samples)
             exposure, times = metered(first["switches"], data, out)
-        shine(build(option, data, design, folder)["switches"], times[args.time])
+        switches = build(option, data, design, folder)["switches"]
         studio.set_up(samples)
-        film(exposure)
         for shot in todo:
+            # A camera may have its own hour, exposure and white balance, as long as every option gets the same.
+            white = shot.get("white", [1, 1, 1])
+            shine(switches, {light: [v * w for v, w in zip(rgb, white)] for light, rgb in times[args.time or shot.get("time", "morning")].items()})
+            film(exposure + shot.get("expose", 0))
+            if shot.get("fine"):
+                bpy.context.scene.cycles.adaptive_threshold, bpy.context.scene.cycles.filter_width = 0.006, 1.0
             eye = studio.camera(shot)
             if "blur" in shot and not preview:       # an f-number: what the camera looks at is sharp, the rest softens
                 eye.data.dof.use_dof, eye.data.dof.focus_distance, eye.data.dof.aperture_fstop = True, math.dist(shot["from"], shot["to"]), shot["blur"]
             path = out / (f"part-{i}.png" if preview else f"{option['name']}-{shot['name']}.png")
             studio.shoot(path, width, height)
+            if shot.get("fine") and not preview:
+                finish.crisp(path)
             count += 1
             if preview:
                 image, j = bpy.data.images.load(str(path)), shots.index(shot)
@@ -358,8 +365,9 @@ def unwrap(ob, size):
     return seen
 
 
-def light_maps(ob, wide, tall, samples, switches, home, name):
-    """One picture for each light, as [range for red, green and blue]. Every other light is off meanwhile."""
+def light_maps(ob, wide, tall, samples, switches, home, name, reach=0, plaster=None):
+    """One picture for each light, as [range for red, green and blue]. Every other light is off meanwhile. With a `reach` it is a
+    moulding, smoothed along its length only. `plaster` marks the pixels that are plain wall."""
     taken = []
     for light in crown.LIGHTS:
         shine(switches, {light: (1, 1, 1)})
@@ -373,7 +381,13 @@ def light_maps(ob, wide, tall, samples, switches, home, name):
         raise SystemExit(f"No light reaches {name}")
     scales = []
     for light, (raw, _) in zip(crown.LIGHTS, taken):
-        scales.append(finish.store(finish.cleaned(finish.spread(raw, good)), home / f"{name}-{light}.webp"))
+        smooth, lit = finish.along(raw, good, reach) if reach else (raw, good)
+        clean = finish.spread(smooth, lit) if reach else finish.cleaned(finish.spread(smooth, lit))
+        if reach:
+            clean = finish.settled(clean, np.ones(clean.shape[:2], bool), 2, 0, 0.02, (0,))       # across the steps, but never over an edge
+        elif plaster is not None:
+            clean = finish.settled(clean, plaster)
+        scales.append(finish.store(clean, home / f"{name}-{light}.webp"))
     return scales
 
 
@@ -386,6 +400,7 @@ def surface(ob, size, home, name):
         if file == "colour":
             raw = np.where(raw <= 0.0031308, raw * 12.92, 1.055 * np.maximum(raw, 1e-9) ** (1 / 2.4) - 0.055)
         finish.save(raw, home / f"{name}-{file}.webp", 90)
+    return raw[..., 0]
 
 
 def export(path, named):
@@ -436,6 +451,10 @@ def walk(options, data, design, folder, out):
                     node.inputs["Metallic"].default_value = 0
         for ob in parts["glass"]:       # the page reflects the room in it; a bake would only see dark lines
             ob.hide_render = True
+        for mat in solids:       # the relief of plaster is finer than a pixel here: it would bake as speckle
+            if mat.name.startswith("Plaster"):
+                for node in [n for n in mat.node_tree.nodes if n.type == "BUMP"]:
+                    node.inputs["Strength"].default_value = 0
         whole = one_mesh("room", parts["room"])
         shape = np.array([v.co for v in whole.data.vertices])
         if layout is None:
@@ -443,18 +462,19 @@ def walk(options, data, design, folder, out):
             uv = np.empty(len(whole.data.loops) * 2, np.float32)
             whole.data.uv_layers["Bake"].uv.foreach_get("vector", uv)
             layout = (shape, uv, seen)
-            surface(whole, (4096, 4096), new, "room")
+            rough = surface(whole, (4096, 4096), new, "room")
+            near = (np.arange(side) + 0.5) * 4096 // side
+            plaster = rough[np.ix_(near.astype(int), near.astype(int))] > 0.6       # joinery, boards and metal are all smoother
         else:
             if shape.shape != layout[0].shape or not np.allclose(shape, layout[0], atol=1e-5):
                 raise SystemExit("The room came out differently the second time, so its pictures cannot be shared")
             whole.data.uv_layers["UVMap"].active_render = True
             whole.data.uv_layers.active = whole.data.uv_layers.new(name="Bake")
             whole.data.uv_layers["Bake"].uv.foreach_set("vector", layout[1])
-        note = {"name": option["name"], "label": option.get("label", option["name"]), "lights": light_maps(whole, side, side, samples, parts["switches"], home, "room"), "crowns": {}}
+        note = {"name": option["name"], "label": option.get("label", option["name"]), "lights": light_maps(whole, side, side, samples, parts["switches"], home, "room", plaster=plaster), "crowns": {}}
         for where, ob in parts["crowns"].items():
-            surface(ob, (3072, 1536), home, where)
-            note["crowns"][where] = light_maps(ob, 3072, 1536, samples * 4,       # cleaning a noisy picture smears steps this small
-                                                 parts["switches"], home, where)
+            surface(ob, (2048, 2048), home, where)       # across the moulding a pixel is about a sixth of a millimetre
+            note["crowns"][where] = light_maps(ob, 2048, 2048, samples * 4, parts["switches"], home, where, reach=14)
         if parts["crowns"]:
             export(home / "crown.glb", {where: (ob, None) for where, ob in parts["crowns"].items()})
         if option is options[0]:

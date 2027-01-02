@@ -58,6 +58,16 @@ A camera called `close` gets its own button on the page, for a look at the mould
 python3 scripts/hocus.py stills my-room/crown.json --camera close --width 2880 --samples 512
 ```
 
+These belong to a camera in `room.json`, and every option gets the same:
+
+| Field | What it does |
+|---|---|
+| `time` | Its own hour. Window light from one side shows the steps of a moulding; ceiling lamps flatten them |
+| `expose` | Stops brighter or darker than the room's own exposure |
+| `white` | Red, green and blue multiplied into the light: the white balance for this spot |
+| `fine` | `true` for less noise, a narrower blur between pixels and light sharpening |
+| `blur` | An f-number: what the camera looks at stays sharp and the rest softens |
+
 ## How it gets its light
 
 - **Daylight** is a photographed overcast sky, and a sun that comes through trees. `--time evening` renders another hour.

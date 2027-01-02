@@ -8,5 +8,6 @@
 - `scripts/finish.py` holds what came from a finished living room and floor-is-lava does not have: scans, panelled joinery, photographed sky, leafy sun,
   and the baking of one light at a time. Improvements to the page that any room could use belong in sconce.js.
 - The film curve is PBR Neutral on purpose: AgX washes paint out, and here the paint has to match. Judge colour beside something white in both pictures.
+- The light on a crown is smoothed along its length, never across it: a denoiser melts its steps together. Judge sharpness on a piece cut out at full size.
 - The bare and crowned rooms must keep the same light and exposure, or the comparison is worthless.
 - Run both files in `tests/` after a change. After a change to `conjure.py`, also look at a `preview` of `examples/demo`.

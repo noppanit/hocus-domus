@@ -129,6 +129,15 @@ class Cutting(unittest.TestCase):
         self.assertEqual(crown.sticks([2.5, 2.5], 2.5), 2)
         self.assertEqual(crown.sticks([], 2.5), 0)
 
+    def test_eased_edges_keep_the_size(self):
+        for name in crown.PROFILES:
+            sharp = crown.profile({"profile": name})
+            soft = crown.eased(sharp)
+            self.assertGreater(len(soft), len(sharp))
+            for a, b in zip(crown.size(sharp), crown.size(soft)):
+                self.assertAlmostEqual(a, b, 6)
+            self.assertEqual((soft[0], soft[-1]), (sharp[0], sharp[-1]))
+
     def test_inches(self):
         self.assertEqual([crown.inches(v * crown.INCH) for v in (3.5, 12, 0.0625, 7.999)], ['3 1/2"', '12"', '1/16"', '8"'])
 
