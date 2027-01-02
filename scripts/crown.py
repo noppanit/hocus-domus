@@ -22,6 +22,63 @@ RAYNE = [(1130, 118), (302, 118), (302, 220), (366, 220)] + arc(460, 255, 94, 92
     + arc(850, 892, 28, 32, 300, 375, 5) + [(875, 925), (910, 935)] + arc(962, 968, 50, 50, 180, 90, 6) + [(992, 1018), (997, 1052), (1130, 1052)]
 RAYNE = [((1130 - x) / 828 * 2.625 * INCH, (y - 118) / 934 * 3.5 * INCH) for x, y in RAYNE]
 
+
+def rounded(points, corner=35, fine=4):
+    """A maker's model draws a curve as a few straight pieces. This puts `fine` pieces in place of each, on the curve they stand for.
+    Turns sharper than `corner` degrees are real corners and stay. The given points stay too."""
+    def toward(a, b):
+        long = math.dist(a, b)
+        return (b[0] - a[0]) / long, (b[1] - a[1]) / long, long
+
+    ways = [toward(a, b) for a, b in zip(points, points[1:])]
+    lean = [None]         # which way the curve goes through each point, None in a corner
+    for (ax, ay, a), (bx, by, b) in zip(ways, ways[1:]):
+        turn = abs(math.atan2(ax * by - ay * bx, ax * bx + ay * by))
+        if turn > math.radians(corner):
+            lean.append(None)
+        elif max(a, b) > 2.5 * min(a, b):          # a flat that runs into a curve
+            lean.append((ax, ay) if a > b else (bx, by))
+        else:                                       # the circle through all three
+            x, y = ax * b + bx * a, ay * b + by * a
+            lean.append((x / math.hypot(x, y), y / math.hypot(x, y)))
+    lean.append(None)
+    made = [points[0]]
+    for p, q, (x, y, long), a, b in zip(points, points[1:], ways, lean, lean[1:]):
+        if a or b:
+            def across(t):           # an arc leaves one end as it reaches the other
+                k = 2 * (t[0] * x + t[1] * y)
+                return k * x - t[0], k * y - t[1]
+            a, b = a or across(b), b or across(a)
+            c, d = [(p[i] + a[i] * long / 3) for i in (0, 1)], [(q[i] - b[i] * long / 3) for i in (0, 1)]
+            for t in (i / fine for i in range(1, fine)):
+                made.append(tuple((1 - t) ** 3 * p[i] + 3 * (1 - t) ** 2 * t * c[i] + 3 * (1 - t) * t * t * d[i] + t ** 3 * q[i] for i in (0, 1)))
+        made.append(q)
+    return made
+
+
+# Two products of Orac Decor, as (out, down) in millimetres, from the ceiling to the wall. Read from the maker's own 3D models on
+# oracdecor.com, so size and shape are exact. Only the curves between the points are filled in.
+CX129 = [(94, 0), (94, 4.95), (92.47, 5.19), (91.09, 5.89), (90, 6.99), (89.29, 8.37), (89.05, 9.89), (86.56, 9.89), (86.13, 9.99), (85.79, 10.26),
+         (82.86, 13.13), (80.73, 14.79), (78.39, 16.23), (75.95, 17.38), (73.35, 18.28), (70.72, 18.87), (66.64, 19.31), (66.48, 22.22), (59.59, 22.87),
+         (55.07, 23.71), (50.63, 24.96), (46.34, 26.60), (42.19, 28.63), (38.26, 31.01), (34.55, 33.75), (31.11, 36.80), (27.95, 40.16), (25.11, 43.78),
+         (22.60, 47.65), (20.46, 51.72), (18.69, 55.98), (17.32, 60.37), (15.85, 67.13), (11.13, 67.37), (11.13, 80.64), (9.89, 80.64), (9.89, 89.05),
+         (8.74, 89.24), (8.03, 89.47), (7.33, 89.83), (6.72, 90.27), (6.16, 90.82), (5.72, 91.43), (5.36, 92.13), (5.13, 92.85), (4.95, 94), (0, 94)]
+C338 = [(182, 0), (182, 5.56), (176.78, 5.56), (176.54, 5.62), (176.36, 5.79), (176.28, 6.02), (175.85, 7.77), (174.88, 9.28), (173.49, 10.41), (171.81, 11.05),
+        (170.01, 11.12), (168.29, 10.61), (166.82, 9.59), (164.32, 7.18), (164.13, 7.06), (163.92, 7.04), (161.03, 7.69), (158.37, 8.97), (156.07, 10.83),
+        (154.24, 13.15), (152.98, 15.83), (151.94, 17.88), (150.35, 19.56), (148.36, 20.72), (146.12, 21.26), (143.81, 21.15), (141.63, 20.39),
+        (139.76, 19.04), (139.07, 18.37), (138.85, 18.25), (138.60, 18.24), (138.38, 18.35), (138.24, 18.56), (137.61, 20.24), (119.64, 20.87),
+        (102, 24.33), (85.11, 30.52), (69.42, 39.29), (55.30, 50.42), (43.11, 63.65), (33.15, 78.62), (25.68, 94.98), (20.88, 112.31), (18.87, 130.17),
+        (15.56, 131.52), (15.36, 131.66), (15.25, 131.88), (15.26, 132.12), (15.38, 132.34), (25.55, 142.87), (27.34, 145.36), (28.34, 148.25),
+        (28.47, 151.31), (27.73, 154.28), (26.16, 156.92), (23.91, 158.99), (21.15, 160.34), (18.13, 160.84), (17.88, 160.91), (17.70, 161.10),
+        (17.63, 161.35), (17.63, 165.42), (15.70, 165.42), (14.27, 165.64), (12.98, 166.30), (11.95, 167.33), (11.29, 168.62), (11.07, 170.05),
+        (11.07, 173.81), (6.07, 173.81), (5.81, 173.88), (5.63, 174.06), (5.56, 174.32), (5.56, 182), (0, 182)]
+CX129, C338 = ([(0, 0)] + [(a / 1000, b / 1000) for a, b in rounded(some)] for some in (CX129, C338))
+
+# The teeth of CX129, from the same model, in millimetres: one every `pitch`, a little narrower in front than where they grow from the groove.
+TEETH = {"pitch": 16, "root": 10.75, "face": 10.48, "front": 12.86, "top": 67.28, "bottom": 85.09,
+         "floor": (11.13, 9.89), "step": 80.64, "lip": (15.85, 67.13)}
+TEETH = {k: tuple(x / 1000 for x in v) if isinstance(v, tuple) else v / 1000 for k, v in TEETH.items()}
+
 # Each profile is an outline of (out from the wall, down from the ceiling) in metres. It starts in the corner where wall
 # meets ceiling, runs out along the ceiling, and comes back down to the wall. "sprung" ones lean between wall and ceiling
 # and are cut from angled stock; the others are built up from square boards.
@@ -33,7 +90,12 @@ PROFILES = {
              + arc(0.052, 0.096, 0.036, 0.042, 270, 180)[1:] + [(0.016, 0.102), (0.010, 0.102), (0.010, 0.114), (0, 0.114)]},
     "cabinet": {"about": "small and crisp, as on top of kitchen cabinets", "sprung": True,
                 "outline": [(0, 0), (0.052, 0), (0.052, 0.016), (0.046, 0.017), (0.033, 0.026), (0.021, 0.042), (0.016, 0.054), (0.010, 0.058), (0.010, 0.068), (0, 0.068)]},
-    "rayne": {"about": "Ekena Millwork Rayne, MLD04X03X05RA: stepped top, hollow middle, bead below", "sprung": True, "stick": 96 * INCH, "outline": RAYNE},
+    "rayne": {"about": "Ekena Millwork Rayne, MLD04X03X05RA: stepped top, hollow middle, bead below", "sprung": True, "stick": 96 * INCH, "outline": RAYNE,
+              "product": ["Ekena Millwork Rayne", "Polyurethane crown moulding, MLD04X03X05RA"]},
+    "dentil": {"about": "Orac Decor CX129: a hollow curve over a row of teeth", "sprung": True, "stick": 2.0, "outline": CX129, "teeth": TEETH,
+               "product": ["Orac Decor CX129", "Dentil polystyrene crown moulding"]},
+    "plain": {"about": "Orac Decor C338: one large hollow curve between two rounded edges", "sprung": True, "stick": 2.0, "outline": C338,
+              "product": ["Orac Decor C338", "Plain polyurethane crown moulding"]},
     "deco": {"about": "three plain steps", "sprung": False,
              "outline": [(0, 0), (0.100, 0), (0.100, 0.030), (0.066, 0.030), (0.066, 0.065), (0.033, 0.065), (0.033, 0.105), (0, 0.105)]},
 }
@@ -230,6 +292,45 @@ def loop(where, design, room_size):
     return 0, 0, w, d, tray["walls"] if tray else h
 
 
+def notes(option, design, room_size):
+    """What the walk-through is told of each crown: where it is, what it is called, its size in inches and its shape in millimetres."""
+    def mm(points):
+        return [[round(a * 1000, 2), round(b * 1000, 2)] for a, b in points]
+    told = []
+    for run in option.get("runs", []):
+        shape, sold = profile(run), PROFILES[run["profile"]]
+        note = {"where": run["where"], "loop": loop(run["where"], design, room_size), "profile": run["profile"], "product": sold.get("product"),
+                "size": [round(v / INCH, 3) for v in size(shape)], "outline": mm(shape)}
+        if "teeth" in sold:
+            low, front, top, bottom = sold["teeth"]["floor"][1], *(sold["teeth"][k] for k in ("front", "top", "bottom"))
+            note["tooth"] = mm([(low, top), (front, top), (front, bottom), (low, bottom)])
+        told.append(note)
+    return told
+
+
+def section(design, data, edge=0.15):
+    """Where a cut across the room shows a crown from its side: clear of every door, window and passage in that wall.
+    {"side", "at": metres into the room, "solid": wall and ceiling as [out from the wall, up] points}, or None."""
+    w, d, h = data["room"]["size"]
+    holes = [*data["room"].get("openings", []), *design.get("passages", [])]
+    tray, thick = design.get("tray"), 4.0
+    for side in ("west", "east"):
+        cuts = [o for o in holes if o["wall"] == side]
+        # Near the middle, so that enough of the crown is seen to run on behind the cut.
+        spots = sorted((d * i / 100 for i in range(20, 71)), key=lambda y: abs(y - d * 0.45))
+        at = next((y for y in spots if all(y < o["from"] - edge or y > o["to"] + edge for o in cuts)), None)
+        if at is None:
+            continue
+        solid, low = [[0, 0], [-thick, 0], [-thick, h + thick], [w / 2, h + thick]], tray["walls"] if tray else h
+        if tray and tray["from"][1] < at < tray["to"][1]:
+            lip = tray["from"][0] if side == "west" else w - tray["to"][0]
+            solid += [[w / 2, h], [lip, h], [lip, low], [0, low]]
+        else:
+            solid += [[w / 2, low], [0, low]]
+        return {"side": side, "at": round(at, 3), "solid": [[round(a, 4), round(b, 4)] for a, b in solid]}
+    return None
+
+
 def underside(option, design, room_size):
     """Height of the lowest point of the finished ceiling: crowns, or the lower ceiling itself."""
     lows = [loop(r["where"], design, room_size)[4] - size(profile(r))[1] for r in option.get("runs", [])]
@@ -244,6 +345,58 @@ def sweep(rectangle, outline, top):
     n = len(outline)
     faces = [(i * n + k, i * n + (k + 1) % n, (i + 1) % 4 * n + (k + 1) % n, (i + 1) % 4 * n + k) for i in range(4) for k in range(n)]
     return verts, faces
+
+
+def teeth(rectangle, cut):
+    """Where each tooth stands: [(side, metres from the start of that side)]. Sides run south, east, north, west, as in `sweep`.
+    Each row is centred, so both ends of a wall look the same, and stops before it would meet the next row in the corner."""
+    x0, y0, x1, y1 = rectangle
+    made = []
+    for side, long in enumerate((x1 - x0, y1 - y0) * 2):
+        count = max(0, math.floor((long - 2 * cut["lip"][0]) / cut["pitch"]))
+        made += [(side, long / 2 + (i - (count - 1) / 2) * cut["pitch"]) for i in range(count)]
+    return made
+
+
+TILE = 28.0        # millimetres of light picture, each way, for one tooth and the groove beside it
+
+
+def tooth(cut, ease=0.0004):
+    """One tooth and half a gap to each side: [(points, places in its light picture, which way it looks)]. Points are (along, out, down) in
+    metres, places are in millimetres on a tile of TILE. The groove lies a hair in front of the moulding's own, which is smooth light only."""
+    pitch, front, top, bottom, step, (floor, low), (lip, lip_down) = (cut[k] for k in ("pitch", "front", "top", "bottom", "step", "floor", "lip"))
+    half, hair, faces, gap = pitch / 2, 0.0001, [], 0.6
+
+    def wide(out):
+        return (cut["root"] + (cut["face"] - cut["root"]) * (out - floor) / (front - floor)) / 2
+
+    def quad(points, u, v, look):       # its first edge runs up the picture, its second one across
+        w, h = math.dist(points[1], points[2]) * 1000, math.dist(points[0], points[1]) * 1000
+        faces.append((points, [(u, v), (u, v + h), (u + w, v + h), (u + w, v)], look))
+        return u + w + gap
+
+    shoulder, face, side = front - ease, wide(front) - ease, wide(front - ease)
+    u = quad([(-face, front, bottom - ease), (-face, front, top), (face, front, top), (face, front, bottom - ease)], gap, gap, (0, 1, 0))
+    for s in (-1, 1):
+        u = quad([(s * side, shoulder, bottom), (s * side, shoulder, top), (s * face, front, top), (s * face, front, bottom - ease)], u, gap, (s, 1, 0))
+        shape = [(shoulder, bottom), (shoulder, top), (floor, top), (floor, step), (low, step), (low, bottom)]
+        faces.append(([(s * wide(o), o, d) for o, d in shape], [(u + (shoulder - o) * 1000, gap + (bottom - d) * 1000) for o, d in shape], (s, 0, 0)))
+        u += (shoulder - low) * 1000 + gap
+    for s in (-1, 1):
+        a, b, v = wide(floor), wide(low), gap
+        quad([(s * b, low + hair, bottom), (s * b, low + hair, step), (s * half, low + hair, step), (s * half, low + hair, bottom)], u, v, (0, 1, 0))
+        v += (bottom - step) * 1000 + gap
+        quad([(s * b, low, step + hair), (s * a, floor + hair, step + hair), (s * half, floor + hair, step + hair), (s * half, low, step + hair)], u, v, (0, 0, 1))
+        v += (floor - low + hair) * 1000 + gap
+        u = quad([(s * a, floor + hair, step + hair), (s * a, floor + hair, top), (s * half, floor + hair, top), (s * half, floor + hair, step + hair)], u, v, (0, 1, 0))
+    v, edge = 21.5, lip - 0.0006
+    u = quad([(-wide(low), low, bottom), (-side, shoulder, bottom), (side, shoulder, bottom), (wide(low), low, bottom)], gap, v, (0, 0, 1))
+    quad([(-half, front, top + hair), (-half, edge, lip_down + hair), (half, edge, lip_down + hair), (half, front, top + hair)], u - gap / 2, v, (0, 0, 1))
+    v += 3.9
+    u = quad([(-side, shoulder, bottom), (-face, front, bottom - ease), (face, front, bottom - ease), (side, shoulder, bottom)], gap, v, (0, 1, 1))
+    for s in (-1, 1):
+        u = quad([(s * wide(floor), floor, top + hair), (s * wide(front), front, top + hair), (s * half, front, top + hair), (s * half, floor, top + hair)], u, v, (0, 0, 1))
+    return faces
 
 
 def stick(run, design):

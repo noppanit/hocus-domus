@@ -13,6 +13,7 @@ from pathlib import Path
 import bmesh
 import bpy
 import numpy as np
+from mathutils import Vector
 
 HERE = Path(__file__).resolve().parent
 parser = argparse.ArgumentParser()
@@ -144,6 +145,9 @@ def lamps(room, design):
     return rings, discs
 
 
+PICTURE, NEAR = 2048, 3        # pixels each way of a crown's light picture; how many teeth to each side share their light
+
+
 def crowns(option, room, design):
     """One object per crown, each with a light map that follows the moulding: a step 5 mm high still gets its own rows."""
     parts = {}
@@ -154,7 +158,36 @@ def crowns(option, room, design):
         ob = finish.solid(f"Crown {run['where']}", verts, faces, finish.joinery(design.get("trim", finish.TRIM), dirt=0, smudge=0, soften=0))
         rows(ob, rectangle, outline, top)
         parts[run["where"]] = ob
+        cut = crown.PROFILES[run["profile"]].get("teeth")
+        if cut:
+            parts[f"{run['where']}-teeth"] = toothed(rectangle, cut, top, ob.data.materials[0])
     return parts
+
+
+def toothed(rectangle, cut, top, mat):
+    """Every tooth of a dentil moulding as one object, each with its own square in the light picture."""
+    x0, y0, x1, y1 = rectangle
+    starts = [((x0, y0), (1, 0), (0, 1)), ((x1, y0), (0, 1), (-1, 0)), ((x1, y1), (-1, 0), (0, -1)), ((x0, y1), (0, -1), (1, 0))]
+    places, tile = crown.teeth(rectangle, cut), crown.tooth(cut)
+    slots = [i + side * 3 * NEAR for i, (side, _) in enumerate(places)]         # empty squares keep the light of two walls apart
+    cell = PICTURE // math.ceil(math.sqrt(slots[-1] + 1))
+    verts, faces, uvs = [], [], []
+    for slot, (side, far) in zip(slots, places):
+        (x, y), (ax, ay), (ox, oy) = starts[side]
+        row, column = divmod(slot, PICTURE // cell)
+        for points, spots, (a, o, d) in tile:
+            made = [Vector((x + ax * (far + p) + ox * out, y + ay * (far + p) + oy * out, top - down)) for p, out, down in points]
+            uv = [((column + u / crown.TILE) * cell / PICTURE, (row + v / crown.TILE) * cell / PICTURE) for u, v in spots]
+            if (made[1] - made[0]).cross(made[2] - made[1]).dot(Vector((ax * a + ox * o, ay * a + oy * o, -d))) < 0:
+                made, uv = made[::-1], uv[::-1]
+            faces.append(tuple(range(len(verts), len(verts) + len(made))))
+            verts += made
+            uvs += uv
+    ob = finish.kit.mesh("Crown teeth", verts, faces, mat)
+    ob.data.shade_flat()
+    ob.data.uv_layers.new(name="Bake").uv.foreach_set("vector", [v for uv in uvs for v in uv])
+    ob["cell"] = cell
+    return ob
 
 
 def rows(ob, rectangle, outline, top):
@@ -365,9 +398,9 @@ def unwrap(ob, size):
     return seen
 
 
-def light_maps(ob, wide, tall, samples, switches, home, name, reach=0, plaster=None):
+def light_maps(ob, wide, tall, samples, switches, home, name, reach=0, plaster=None, cell=0):
     """One picture for each light, as [range for red, green and blue]. Every other light is off meanwhile. With a `reach` it is a
-    moulding, smoothed along its length only. `plaster` marks the pixels that are plain wall."""
+    moulding, smoothed along its length only. `plaster` marks the pixels that are plain wall. With a `cell` it is a row of teeth, `reach` is counted in teeth."""
     taken = []
     for light in crown.LIGHTS:
         shine(switches, {light: (1, 1, 1)})
@@ -381,7 +414,7 @@ def light_maps(ob, wide, tall, samples, switches, home, name, reach=0, plaster=N
         raise SystemExit(f"No light reaches {name}")
     scales = []
     for light, (raw, _) in zip(crown.LIGHTS, taken):
-        smooth, lit = finish.along(raw, good, reach) if reach else (raw, good)
+        smooth, lit = finish.between(raw, good, reach, cell) if cell else finish.along(raw, good, reach) if reach else (raw, good)
         clean = finish.spread(smooth, lit) if reach else finish.cleaned(finish.spread(smooth, lit))
         if reach:
             clean = finish.settled(clean, np.ones(clean.shape[:2], bool), 2, 0, 0.02, (0,))       # across the steps, but never over an edge
@@ -473,21 +506,21 @@ def walk(options, data, design, folder, out):
             whole.data.uv_layers["Bake"].uv.foreach_set("vector", layout[1])
         note = {"name": option["name"], "label": option.get("label", option["name"]), "lights": light_maps(whole, side, side, samples, parts["switches"], home, "room", plaster=plaster), "crowns": {}}
         for where, ob in parts["crowns"].items():
-            surface(ob, (2048, 2048), home, where)       # across the moulding a pixel is about a sixth of a millimetre
-            note["crowns"][where] = light_maps(ob, 2048, 2048, samples * 4, parts["switches"], home, where, reach=14)
+            cell = ob.get("cell", 0)
+            surface(ob, (PICTURE, PICTURE), home, where)       # across the moulding a pixel is about a sixth of a millimetre
+            note["crowns"][where] = light_maps(ob, PICTURE, PICTURE, samples * 4, parts["switches"], home, where, reach=NEAR if cell else 14, cell=cell)
         if parts["crowns"]:
             export(home / "crown.glb", {where: (ob, None) for where, ob in parts["crowns"].items()})
         if option is options[0]:
             loose = {name: (one_mesh(name, parts[name]), None) for name in ("glow", "glass", "metal") if parts[name]}
             export(new / "room.glb", {"room": (whole, layout[2]), **loose})
-        note["runs"] = [{"where": r["where"], "profile": r["profile"], "size": [round(v / crown.INCH, 3) for v in crown.size(crown.profile(r))],
-                         "outline": [[round(a * 1000, 2), round(b * 1000, 2)] for a, b in crown.profile(r)]} for r in option.get("runs", [])]
+        note["runs"] = crown.notes(option, design, data["room"]["size"])
         listed.append(note)
         say(f"{option['name']}: baked, {time.monotonic() - clock:.0f} s so far")
     low = {p["id"]: studio.fit.base(p, data["pieces"]) for p in data.get("pieces", [])}
     blocks = [[*p["at"], *p["size"][:2], p.get("turn", 0)] for p in data.get("pieces", []) if p["size"][2] > studio.fit.FLAT and low[p["id"]] < 1.9 and p.get("on") != "wall"]
     start, close = data["cameras"][0], next((s for s in data["cameras"] if s["name"] == "close"), None)
-    (new / "walk.json").write_text(json.dumps({"size": data["room"]["size"], "blocks": blocks, "from": start["from"], "to": start["to"], "exposure": exposure, "sky": parts["sky"],
+    (new / "walk.json").write_text(json.dumps({"size": data["room"]["size"], "section": crown.section(design, data), "blocks": blocks, "from": start["from"], "to": start["to"], "exposure": exposure, "sky": parts["sky"],
                                                "lights": crown.LIGHTS, "times": times, "lamps": bool(design.get("lights")), "close": close, "options": listed}))
     shutil.copy(HERE / "viewer" / "index.html", new / "index.html")
     shutil.rmtree(site, ignore_errors=True)

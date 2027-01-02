@@ -663,6 +663,22 @@ def along(light, good, reach):
     return np.where(lit[..., None], total / np.maximum(seen, 1e-3)[..., None], 0), lit
 
 
+def between(light, good, reach, cell):
+    """The same for a row of teeth, where each has its own square of `cell` pixels: a spot is averaged with the same spot on the `reach`
+    teeth to each side, which stand in almost the same light. So noise goes and the shadow between two teeth stays."""
+    count = light.shape[0] // cell
+    side, n = count * cell, count * count
+
+    def apart(a):
+        return np.moveaxis(a[:side, :side].reshape(count, cell, count, cell, -1), (1, 3), (0, 1)).reshape(cell * cell, n, -1)
+
+    smooth, lit = along(apart(light), apart(good)[..., 0], reach)
+    made, seen = np.zeros_like(light), np.zeros_like(good)
+    for whole, a in ((made, smooth), (seen, lit)):
+        whole[:side, :side] = np.moveaxis(a.reshape(cell, cell, count, count, -1), (0, 1), (1, 3)).reshape(side, side, *whole.shape[2:])
+    return made, seen & good
+
+
 def settled(light, mask, reach=5, spots=7, step=0.035, axes=(0, 1)):
     """Plaster without the blotches a denoiser leaves. First spots smaller than `spots` pixels go, then each pixel is averaged with
     those near it that are almost as bright, so the edges of sun and shadow stay. `step` is that difference, on the fourth root."""

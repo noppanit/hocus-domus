@@ -52,6 +52,9 @@ Keep your own room **outside this folder**. Copy `examples/hallway/` somewhere e
 | `stock` | Length of one stick, for mouldings that are not a product with its own length |
 | `options` | The looks to compare. Each has a `name`, a `label` and `runs`: `where` (`walls` or `tray`) and a `profile`. No runs means no crown, which gives the page its off switch |
 
+The page's `Side view` saws through the wall, the ceiling and the crown, clear of doors and windows, and writes down how far the crown comes
+down and out. Every crown is seen from the same spot, so a large one looks large.
+
 A camera called `close` gets its own button on the page, for a look at the moulding from a ladder. For a close-up in high definition:
 
 ```bash
@@ -83,6 +86,8 @@ To match your own paint, photograph it beside something white in the same light,
 | Profile | Down the wall | Out along the ceiling | |
 |---|---|---|---|
 | `rayne` | 3 1/2 in | 2 5/8 in | Ekena Millwork Rayne, MLD04X03X05RA |
+| `dentil` | 3 3/4 in | 3 3/4 in | Orac Decor CX129, with every tooth modelled |
+| `plain` | 7 1/8 in | 7 1/8 in | Orac Decor C338 |
 | `ogee` | 114 mm | 92 mm | The classic S-curve |
 | `cove` | 88 mm | 80 mm | One quiet hollow curve |
 | `cabinet` | 68 mm | 52 mm | Small and crisp |
@@ -92,7 +97,8 @@ Add `"drop": 0.15` to a run to scale any of them, except real products. A profil
 [`scripts/crown.py`](scripts/crown.py), so adding your own takes a few lines.
 
 The Rayne has its maker's published size. Its curves were drawn by eye from the maker's picture, so they are close, not exact.
-This project has no connection to Ekena Millwork.
+The two Orac Decor crowns follow the 3D models on the maker's site, 94 x 94 mm and 182 x 182 mm, so their size and shape are exact. Shops round
+them: the CX129 is also sold as 5 5/8 x 3 3/4 in, which does not match the maker's model. This project has no connection to either maker.
 
 ## Before you cut
 

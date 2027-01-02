@@ -1,5 +1,6 @@
 import copy
 import json
+import math
 import sys
 import unittest
 from collections import Counter
@@ -28,6 +29,42 @@ class Profiles(unittest.TestCase):
         self.assertAlmostEqual(out / crown.INCH, 2.625, 6)
         self.assertAlmostEqual(down / crown.INCH, 3.5, 6)
         self.assertAlmostEqual(crown.PROFILES["rayne"]["stick"] / crown.INCH, 96)
+
+    def test_orac_crowns_are_the_size_of_the_makers_models(self):
+        for name, size in (("dentil", 0.094), ("plain", 0.182)):
+            for side in crown.size(crown.PROFILES[name]["outline"]):
+                self.assertAlmostEqual(side, size)
+            self.assertEqual(crown.PROFILES[name]["stick"], 2)
+
+    def test_filled_curves_stay_on_their_circle(self):
+        coarse = crown.arc(0, 0, 100, 100, 0, 90, 8)
+        fine = crown.rounded(coarse)
+        self.assertEqual(len(fine), 33)
+        self.assertLess(max(abs(math.hypot(*p) - 100) for p in fine), 0.01)
+        square = [(0, 0), (10, 0), (10, 10)]
+        self.assertEqual(crown.rounded(square), square)
+
+    def test_teeth_keep_their_distance_and_clear_the_corners(self):
+        cut = crown.TEETH
+        for wide, deep in ((1.81, 4.75), (0.5, 0.061), (0.03, 0.03)):
+            found = crown.teeth((0, 0, wide, deep), cut)
+            for side, long in enumerate((wide, deep, wide, deep)):
+                row = [at for s, at in found if s == side]
+                for a, b in zip(row, row[1:]):
+                    self.assertAlmostEqual(b - a, cut["pitch"])
+                if row:
+                    self.assertGreaterEqual(row[0] - cut["pitch"] / 2, cut["lip"][0] - 1e-9)
+                    self.assertAlmostEqual(row[0], long - row[-1])
+
+    def test_the_parts_of_a_tooth_never_share_their_light(self):
+        boxes = []
+        for points, places, _ in crown.tooth(crown.TEETH):
+            self.assertEqual(len(points), len(places))
+            (u0, u1), (v0, v1) = ((min(c), max(c)) for c in zip(*places))
+            self.assertTrue(0 < u0 < u1 < crown.TILE and 0 < v0 < v1 < crown.TILE, (u0, u1, v0, v1))
+            for a0, a1, b0, b1 in boxes:
+                self.assertTrue(u1 <= a0 or a1 <= u0 or v1 <= b0 or b1 <= v0, (u0, u1, v0, v1, a0, a1, b0, b1))
+            boxes.append((u0, u1, v0, v1))
 
     def test_every_profile_starts_in_the_corner_and_touches_wall_and_ceiling(self):
         for name, p in crown.PROFILES.items():
@@ -144,6 +181,26 @@ class Cutting(unittest.TestCase):
     def test_estimates_carry_a_warning(self):
         self.assertIn("DO NOT CUT", crown.cut_list({**DESIGN, "measured": "estimated"}, ROOM["room"]["size"]))
         self.assertNotIn("DO NOT CUT", crown.cut_list(DESIGN, ROOM["room"]["size"]))
+
+    def test_side_view_cuts_clear_of_every_hole(self):
+        room = copy.deepcopy(ROOM)
+        self.assertEqual(crown.section(DESIGN, room)["solid"][-4:], [[1.0, 2.8], [0.4, 2.8], [0.4, 2.68], [0, 2.68]])
+        room["room"]["openings"] = [{"wall": "west", "from": 1.0, "to": 2.0}]
+        cut = crown.section(DESIGN, room)
+        self.assertEqual(cut["side"], "west")
+        self.assertTrue(cut["at"] < 0.85 or cut["at"] > 2.15)
+        room["room"]["openings"][0].update({"from": 0, "to": 4})
+        self.assertEqual(crown.section(DESIGN, room)["side"], "east")
+        both = {**DESIGN, "passages": [{"wall": "east", "from": 0, "to": 4, "head": 2.4}]}
+        self.assertIsNone(crown.section(both, room))
+
+    def test_side_view_knows_the_size_and_teeth(self):
+        for name in crown.PROFILES:
+            (note,) = crown.notes(look(profile=name)[0], DESIGN, ROOM["room"]["size"])
+            self.assertEqual(note["loop"][4], 2.68)
+            for axis, size in enumerate(note["size"]):
+                self.assertAlmostEqual(max(p[axis] for p in note["outline"]) / 25.4, size, 2)
+            self.assertEqual("tooth" in note, name == "dentil")
 
 
 if __name__ == "__main__":

@@ -23,20 +23,22 @@
   .pick button:hover { border-color: var(--soft) } .pick [aria-pressed=true] { border-color: var(--ink); background: #fff }
   #help { margin-top: 12px }
   #wait { position: fixed; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; font-size: 15px }
+  .size { position: fixed; left: 0; top: 0; padding: 0 6px; background: #4a443d; color: var(--plaster); font-size: 15px; line-height: 24px; font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none } .size[hidden] { display: none }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important } }
 </style>
 <p id="wait" role="status">Loading the room…</p>
 <section id="card" hidden aria-label="Crown moulding">
   <div id="row">
     <svg viewBox="0 0 100 114" aria-hidden="true"><path id="room" d="M0 114V0H100"/><path id="shape"/></svg>
-    <div><h1 id="name"></h1><p id="size"></p></div>
+    <div><h1 id="name"></h1><p id="kind"></p><p id="size"></p></div>
     <button id="switch" role="switch" aria-checked="false"></button>
   </div>
   <div id="looks" class="pick"></div>
   <div id="times" class="pick" role="group" aria-label="Time of day"></div>
-  <div class="pick"><button id="close" aria-pressed="false">Crown close-up</button><button id="lamps" aria-pressed="false">Ceiling lights</button></div>
+  <div class="pick"><button id="close" aria-pressed="false">Crown close-up</button><button id="side" aria-pressed="false">Side view</button><button id="lamps" aria-pressed="false">Ceiling lights</button></div>
   <p id="help">Drag to look, scroll to zoom, arrow keys to walk, C to switch the crown</p>
 </section>
+<span id="out" class="size" hidden></span><span id="down" class="size" hidden></span>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/","sconce":"https://cdn.jsdelivr.net/gh/noppanit/sconce.js@v0.1.1/src/index.js"}}</script>
 <script type="module">
 import * as THREE from 'three';
@@ -87,7 +89,33 @@ try {
   const inches = v => { const n = Math.round(v * 8), whole = n >> 3, part = ['', '⅛', '¼', '⅜', '½', '⅝', '¾', '⅞'][n & 7]; return (whole || !part ? whole : '') + part; };
   function show(look) {
     shown = look; for (const o of room.options) if (o.model) o.model.visible = o === look;
-    light(); card();
+    slice(); light(); card();
+  }
+  /** The side view: the room sawn through, as on an architect's drawing. Wall and ceiling are dark, the crown is brass. */
+  const cut = room.section, sawn = new THREE.Group(), plane = new THREE.Plane(), marks = { out: [$('#out'), new THREE.Vector3()], down: [$('#down'), new THREE.Vector3()] }; sawn.visible = false; scene.add(sawn);
+  const paper = Object.fromEntries(Object.entries({ solid: '#4a443d', crown: '#b98a45', rule: '#f4f1ea' }).map(([k, c]) => [k, new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide, toneMapped: false, transparent: true, depthTest: false, depthWrite: false })]));
+  const across = a => cut.side === 'west' ? a : w - a;
+  function slice() {
+    if (!cut) return;
+    for (const m of sawn.children) m.geometry.dispose(); sawn.clear(); plane.set(new THREE.Vector3(0, 0, -1), -cut.at);
+    const face = (points, paint, lift) => { const m = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(points.map(([a, b]) => new THREE.Vector2(across(a), b)))), paint); m.position.z = -cut.at - .0002; m.renderOrder = 1 + lift; sawn.add(m); };
+    face(cut.solid, paper.solid, 0);
+    const run = shown.runs[0]; if (!run) return;
+    const [x0, , x1, , top] = run.loop, from = cut.side === 'west' ? x0 : w - x1, [out, down] = [0, 1].map(i => Math.max(...run.outline.map(p => p[i])) / 1000);
+    for (const part of [run.outline, run.tooth]) if (part) face(part.map(([a, b]) => [from + a / 1000, top - b / 1000]), paper.crown, 1);
+    const bar = (a0, b0, a1, b1) => face([[a0, b0], [a1, b0], [a1, b1], [a0, b1]], paper.rule, 2), t = .0008, off = .022, tick = .006;
+    bar(from, top + off - t, from + out, top + off + t); for (const a of [from, from + out]) bar(a - t, top + off - tick, a + t, top + off + tick);
+    bar(from - off - t, top - down, from - off + t, top); for (const b of [top, top - down]) bar(from - off - tick, b - t, from - off + tick, b + t);
+    marks.out[1].set(across(from + out / 2), top + off, -cut.at); marks.down[1].set(across(from - off), top - down / 2, -cut.at);
+    marks.out[0].textContent = `${inches(run.size[0])} in out`; marks.down[0].textContent = `${inches(run.size[1])} in down`;
+  }
+  /** Keep the two sizes beside their lines. */
+  function label() {
+    for (const [name, [tag, spot]] of Object.entries(marks)) {
+      tag.hidden = !sawn.visible || !!glide || !shown.runs.length; if (tag.hidden) continue;
+      const p = spot.clone().project(camera), left = (p.x + 1) / 2 * innerWidth, top = (1 - p.y) / 2 * innerHeight;
+      tag.style.transform = name === 'out' ? `translate(${left}px, ${top - 10}px) translate(-50%, -100%)` : `translate(${left + (cut.side === 'west' ? -12 : 12)}px, ${top}px) translate(${cut.side === 'west' ? '-100%' : '0'}, -50%)`;
+    }
   }
   /** Tell every light how strong it should become. The night's lamps also shine by day, if somebody asks for them. */
   function light() {
@@ -108,16 +136,17 @@ try {
   /** What the shiny surfaces reflect: the room itself, photographed from its middle once the lights have settled. */
   function mirror() {
     for (let pass = seen ? 1 : 0; pass < 2; pass++) {       // twice at first, or metal would show up black in the floor
-      if (glass) glass.visible = false; const next = captureRoom(renderer, scene, box.boxFrom.value); if (glass) glass.visible = true;
+      if (glass) glass.visible = false; const open = sawn.visible; sawn.visible = false; const next = captureRoom(renderer, scene, box.boxFrom.value); sawn.visible = open; if (glass) glass.visible = true;
       for (const m of shiny) { if (!m.envMap) m.needsUpdate = true; m.envMap = next.texture; } seen?.dispose(); seen = next;
     }
   }
   function card() {
     const on = shown.runs.length > 0, run = chosen?.runs[0];
     $('#card').classList.toggle('on', on); $('#switch').setAttribute('aria-checked', on);
-    $('#name').textContent = chosen?.label ?? shown.label;
+    $('#name').textContent = run?.product?.[0] ?? chosen?.label ?? shown.label; $('#kind').textContent = run?.product?.[1] ?? '';
     $('#size').textContent = run ? `${inches(run.size[1])} in down, ${inches(run.size[0])} in out` : '';
-    if (run) { const k = 100 / Math.max(...run.outline.flat()); $('#shape').setAttribute('d', 'M' + run.outline.map(p => p.map(v => (v * k).toFixed(1)).join(' ')).join('L') + 'Z'); }
+    if (run) { const k = 100 / Math.max(...crowned.flatMap(o => o.runs[0].outline.flat()));       // one scale, or a small crown would look as big as a large one
+      $('#shape').setAttribute('d', 'M' + run.outline.map(p => p.map(v => (v * k).toFixed(1)).join(' ')).join('L') + 'Z'); }
     for (const b of $('#looks').children) b.setAttribute('aria-pressed', b.look === chosen);
     for (const b of $('#times').children) b.setAttribute('aria-pressed', b.time === time);
     $('#lamps').setAttribute('aria-pressed', lamps);
@@ -143,20 +172,27 @@ try {
   let yaw = aim([x, y, EYE], room.to).yaw, pitch = .12, eye = EYE, glide = null, back = null;
   for (let r = 0; !free(x, y) && r < 6; r += .05) for (let a = 0; a < 6.28 && !free(x, y); a += .4) { const nx = room.from[0] + r * Math.cos(a), ny = room.from[1] + r * Math.sin(a); if (free(nx, ny)) { x = nx; y = ny; } }
   /** Close to the crown the camera sets itself for it, as a photographer would, so that the steps also read in dim light. */
-  let meter = false, aperture = 0, stops = 0; const near = () => $('#close').getAttribute('aria-pressed') === 'true', film = new THREE.WebGLRenderTarget(32, 24, { type: THREE.FloatType });
+  let meter = false, aperture = 0, stops = 0; const VIEWS = ['close', 'side'], pressed = id => $(`#${id}`).getAttribute('aria-pressed') === 'true', near = () => VIEWS.some(pressed), film = new THREE.WebGLRenderTarget(32, 24, { type: THREE.FloatType });
   function expose() {
-    const dots = new Float32Array(32 * 24 * 4); renderer.setRenderTarget(film); renderer.render(scene, camera); renderer.readRenderTargetPixels(film, 0, 0, 32, 24, dots); renderer.setRenderTarget(null);
-    const light = Array.from({ length: 32 * 24 }, (_, i) => dots[i * 4] * .2126 + dots[i * 4 + 1] * .7152 + dots[i * 4 + 2] * .0722).sort((a, b) => a - b);
-    return Math.max(0, Math.min(3, Math.log2(.36 / Math.max(light[light.length >> 1], 1e-4)) - room.exposure));
+    const dots = new Float32Array(32 * 24 * 4), colours = Object.values(paper).map(m => m.color.clone()); for (const m of Object.values(paper)) m.color.set(0);       // the drawing is not part of the light
+    renderer.clippingPlanes = sawn.visible ? [plane] : []; renderer.setRenderTarget(film); renderer.render(scene, camera); renderer.readRenderTargetPixels(film, 0, 0, 32, 24, dots); renderer.setRenderTarget(null); renderer.clippingPlanes = []; Object.values(paper).forEach((m, i) => m.color.copy(colours[i]));
+    const light = Array.from({ length: 32 * 24 }, (_, i) => dots[i * 4] * .2126 + dots[i * 4 + 1] * .7152 + dots[i * 4 + 2] * .0722).filter(v => v > 1e-5).sort((a, b) => a - b);
+    return Math.max(0, Math.min(3, Math.log2(.36 / Math.max(light[light.length >> 1] ?? 0, 1e-4)) - room.exposure));
   }
-  /** Step up to the crown and back. Walking or looking around takes over at once. */
-  function closer(on) {
-    const here = { x, y, eye, yaw, pitch, fov: camera.fov }; if (on) back = here;
-    const to = on ? { ...aim(room.close.from, room.close.to), fov: 2 * Math.atan(13.5 / (room.close.lens ?? 60) * Math.max(1, 1.1 / camera.aspect)) * 180 / Math.PI } : back; $('#close').setAttribute('aria-pressed', on); if (!to) return;
-    to.yaw = yaw + Math.atan2(Math.sin(to.yaw - yaw), Math.cos(to.yaw - yaw)); glide = { from: here, to, at: FADE ? 0 : 1 }; meter = true; wake();
+  /** Step up to the crown, or to its side, and back. Walking or looking around takes over at once. */
+  const spots = {
+    close: () => ({ ...aim(room.close.from, room.close.to), lens: room.close.lens ?? 60 }),
+    side: () => { const top = crowned[0].runs[0].loop[4], a = v => across(v + (cut.side === 'west' ? crowned[0].runs[0].loop[0] : w - crowned[0].runs[0].loop[2])); return { ...aim([a(.5), cut.at - .95, top - .42], [a(-.005), cut.at, top - .12]), lens: 60, wide: 1.25 }; },
+  };
+  function closer(on, id = 'close') {
+    const here = { x, y, eye, yaw, pitch, fov: camera.fov }; if (on && !near()) back = here;
+    for (const v of VIEWS) $(`#${v}`).setAttribute('aria-pressed', on && v === id);
+    sawn.visible = on && id === 'side'; if (!on && !back) return;
+    const { lens, wide = 1.1, ...spot } = on ? spots[id]() : back, to = on ? { ...spot, fov: 2 * Math.atan(13.5 / lens * Math.max(1, wide / camera.aspect)) * 180 / Math.PI } : spot;
+    to.yaw = yaw + Math.atan2(Math.sin(to.yaw - yaw), Math.cos(to.yaw - yaw)); glide = { from: here, to, at: FADE ? 0 : 1 }; meter = true; still.wake(); wake();
   }
-  const stand = () => { if ($('#close').getAttribute('aria-pressed') === 'true') { $('#close').setAttribute('aria-pressed', false); glide = null; meter = true; eye = EYE; camera.fov = 60; camera.updateProjectionMatrix(); } };
-  $('#close').hidden = !room.close; $('#close').onclick = () => closer($('#close').getAttribute('aria-pressed') !== 'true');
+  const stand = () => { if (near()) { for (const v of VIEWS) $(`#${v}`).setAttribute('aria-pressed', false); sawn.visible = false; if (back && !free(x, y)) { x = back.x; y = back.y; } glide = null; meter = true; eye = EYE; camera.fov = 60; camera.updateProjectionMatrix(); still.wake(); } };
+  $('#close').hidden = !room.close; $('#side').hidden = !cut || !crowned.length; for (const v of VIEWS) $(`#${v}`).onclick = () => closer(!pressed(v), v);
   const keys = new Set(), WAYS = { ArrowUp: [0, 1], KeyW: [0, 1], ArrowDown: [0, -1], KeyS: [0, -1], ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0] };
   addEventListener('keydown', e => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -186,7 +222,7 @@ try {
     if (stale && !changing) { stale = false; mirror(); still.wake(); }
     if (meter && !changing && !glide) { meter = false; aperture = near() ? expose() : 0; }
     if (Math.abs(aperture - stops) > .002) { stops = FADE && Math.abs(aperture - stops) > .02 ? stops + (aperture - stops) * Math.min(1, dt * 7) : aperture; renderer.toneMappingExposure = 2 ** (room.exposure + stops); still.wake(); wake(); }
-    still.draw(camera, () => renderer.render(scene, camera), changing);
+    label(); renderer.clippingPlanes = sawn.visible ? [plane] : []; still.draw(camera, () => renderer.render(scene, camera), changing); renderer.clippingPlanes = [];
     if (changing || glide || keys.size || !still.done) wake();       // at rest the picture sharpens for half a second, then nothing is drawn
   }
   // Nothing fades when the page opens.

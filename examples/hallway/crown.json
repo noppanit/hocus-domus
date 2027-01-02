@@ -13,6 +13,8 @@
   "lights": [[0.905, 1.4], [0.905, 3.35]],
   "options": [
     {"name": "bare", "label": "No crown", "runs": []},
-    {"name": "rayne", "label": "Rayne crown", "runs": [{"where": "walls", "profile": "rayne"}]}
+    {"name": "rayne", "label": "Rayne", "runs": [{"where": "walls", "profile": "rayne"}]},
+    {"name": "dentil", "label": "Dentil", "runs": [{"where": "walls", "profile": "dentil"}]},
+    {"name": "plain", "label": "Plain", "runs": [{"where": "walls", "profile": "plain"}]}
   ]
 }
