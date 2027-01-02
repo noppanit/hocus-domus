@@ -78,6 +78,12 @@ These belong to a camera in `room.json`, and every option gets the same:
 
 To match your own paint, photograph it beside something white in the same light, and compare the two, not the photo's raw colour.
 
+## Online
+
+The `walk` folder is a plain website. Publish it once from your computer, for example with `wrangler pages deploy my-room/out/walk`. After that, a
+merge that changes `scripts/viewer` puts the new page in front of the room that is already online (`.github/workflows/deploy.yml`; the secrets it
+needs are named at its top). The room itself never enters git, so a new room or a new bake is published from your computer again.
+
 ## Mouldings
 
 | Profile | Down the wall | Out along the ceiling | |

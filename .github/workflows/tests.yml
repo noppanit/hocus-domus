@@ -20,3 +20,4 @@ jobs:
       - run: python scripts/guard.py
       - run: python tests/test_crown.py
       - run: python tests/test_guard.py
+      - run: python tests/test_publish.py
