@@ -73,7 +73,7 @@ def conjure(step, args, out):
     if not (out / ".gitignore").exists():
         (out / ".gitignore").write_text("*\n")
     log = out / f"{step}.log"
-    more = [v for name in ("only", "samples", "width") if getattr(args, name) is not None for v in (f"--{name}", str(getattr(args, name)))]
+    more = [v for name in ("only", "samples", "width", "size", "time", "camera") if getattr(args, name) is not None for v in (f"--{name}", str(getattr(args, name)))]
     with log.open("w") as f:
         code = subprocess.run([blender(), "--background", "--factory-startup", "--python-exit-code", "1", "--python", str(HERE / "conjure.py"),
                                "--", step, str(args.design.resolve()), str(lava()), *more], stdout=f, stderr=subprocess.STDOUT).returncode
@@ -99,8 +99,11 @@ def main():
     parser.add_argument("step", choices=("profiles", "check", "cuts", "preview", "stills", "walk", "view"))
     parser.add_argument("design", type=Path, nargs="?")
     parser.add_argument("--only", help="one option")
+    parser.add_argument("--camera", help="one camera of the room file, for preview and stills")
     parser.add_argument("--samples", type=int, help="light rays per pixel")
     parser.add_argument("--width", type=int, help="picture width")
+    parser.add_argument("--size", type=int, help="width of each light picture in the walk, in pixels")
+    parser.add_argument("--time", choices=crown.TIMES, help="time of day for preview and stills; the walk has them all")
     parser.add_argument("--port", type=int, default=8000)
     args = parser.parse_args()
     if args.step == "profiles":
@@ -113,6 +116,8 @@ def main():
     design, data = crown.load(args.design)
     if args.only and args.only not in {o["name"] for o in design["options"]}:
         raise SystemExit(f"There is no option called {args.only}")
+    if args.camera and args.camera not in {c["name"] for c in data.get("cameras", [])}:
+        raise SystemExit(f"There is no camera called {args.camera}")
     out = args.design.resolve().parent / "out"
     if args.step == "view":
         return view(out / "walk", args.port)

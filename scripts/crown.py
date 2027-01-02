@@ -2,6 +2,7 @@
 
 import json
 import math
+import re
 from pathlib import Path
 
 INCH = 0.0254
@@ -39,6 +40,52 @@ PROFILES = {
 for shape in PROFILES.values():      # where a curve meets a flat, both may name the same point
     line = shape["outline"]
     shape["outline"] = [p for i, p in enumerate(line) if not i or math.dist(p, line[i - 1]) > 1e-6]
+
+
+# The rest of the joinery, as (across, out) in metres. Ordinary sizes, not measured anywhere.
+CASING = [(0, 0), (0, 0.009), (0.003, 0.012), (0.018, 0.012), (0.021, 0.010)] + arc(0.021, 0.018, 0.016, 0.008, 270, 350, 5) \
+    + [(0.050, 0.018), (0.056, 0.020), (0.064, 0.020), (0.070, 0.016), (0.070, 0)]
+SKIRTING = [(0, 0), (0, 0.014), (0.056, 0.014), (0.060, 0.011), (0.066, 0.011), (0.072, 0.008), (0.079, 0.005), (0.083, 0.003), (0.083, 0)]     # across is up
+CASING = [(a * 0.057 / 0.070, b * 0.8) for a, b in CASING]        # 2 1/4 in wide, beside a 3 1/4 in skirting
+DOOR = {"stile": 0.13, "rails": [0.25, 0.17, 0.155, 0.12], "panels": [0.40, 0.47, 0.13]}      # from the bottom up; panels are shares of what the rails leave
+
+# How strong each light is through the day, as red, green and blue beside how it was built. Chosen by eye, like a camera set for each
+# hour. "balance" is how far the camera and the eye get used to the colour of the light: fully by day, not quite by lamplight.
+LIGHTS = ("sun", "sky", "ceiling", "rooms")       # "rooms" is what shines in through open passages
+TIMES = {
+    "morning": {"sun": [1, 1, 1], "sky": [1, 1, 1], "ceiling": [1, 1, 1], "rooms": [1, 1, 1], "balance": 1},
+    "afternoon": {"sun": [0, 0, 0], "sky": [1.5, 1.55, 1.6], "ceiling": [0, 0, 0], "rooms": [1.1, 1.1, 1.1], "balance": 1},
+    "evening": {"sun": [0, 0, 0], "sky": [0.11, 0.15, 0.20], "ceiling": [0.8, 0.8, 0.8], "rooms": [0.5, 0.45, 0.38], "balance": 0.8},
+    "night": {"sun": [0, 0, 0], "sky": [0.0022, 0.0016, 0.0008], "ceiling": [0.45, 0.45, 0.45], "rooms": [0.05, 0.043, 0.034], "balance": 0.7},
+}
+
+
+def strengths(time, white=(1, 1, 1)):
+    """{light: [red, green, blue]} at one time of day. `white` is how a white card looks in that light, before the camera gets used to it."""
+    t = TIMES[time]
+    balance = [(white[1] / max(v, 1e-6)) ** t["balance"] for v in white]
+    return {light: [round(a * b, 5) for a, b in zip(t[light], balance)] for light in LIGHTS}
+
+
+def door_panels(width, height):
+    """[(left, bottom, right, top)] of the six panels in a door leaf, from its lower left corner."""
+    stile, rails = DOOR["stile"], DOOR["rails"]
+    free, wide, z, made = height - sum(rails), (width - 3 * stile) / 2, 0, []
+    for rail, share in zip(rails, DOOR["panels"]):
+        z += rail
+        made += [(x, z, x + wide, z + free * share) for x in (stile, 2 * stile + wide)]
+        z += free * share
+    return made
+
+
+def casing_widths(openings, along):
+    """How much of a full casing fits beside each opening: [(left share, right share)], openings sorted along the wall."""
+    full, made = max(a for a, _ in CASING), []
+    for i, o in enumerate(openings):
+        left = o["from"] if not i else (o["from"] - openings[i - 1]["to"]) / 2
+        right = along - o["to"] if i + 1 == len(openings) else (openings[i + 1]["from"] - o["to"]) / 2
+        made.append(tuple(max(0.05, min(1, room / full)) for room in (left, right)))
+    return made
 
 
 def profile(run):
@@ -99,12 +146,17 @@ def mistakes(design, data):
             wrong.append("tray.walls must be lower than the room's height, which is the top of the tray")
     if design.get("measured") not in ("exact", "estimated"):
         wrong.append('say whether the sizes are "exact" (taped) or "estimated" in "measured"')
+    for name in ("ceiling", "trim"):
+        if name in design and not (isinstance(design[name], str) and re.fullmatch("#[0-9a-fA-F]{6}", design[name])):
+            wrong.append(f'{name} is a colour such as "#f7f5f0"')
     if "stock" in design and not (good(design["stock"]) and design["stock"] > 0.5):
         wrong.append("stock is the length of one bought stick in metres, more than 0.5")
     for i, p in enumerate(design.get("passages", [])):
         along = {"south": w, "north": w, "east": d, "west": d}.get(p.get("wall"))
         if along is None or not good([p.get("from"), p.get("to"), p.get("head")], 3) or not (0 <= p["from"] < p["to"] <= along and 0 < p["head"] < h):
             wrong.append(f"passage {i + 1}: needs a wall, and from, to and head that fit in it")
+        if not (good(p.get("light", 1)) and 0 <= p.get("light", 1) <= 5):
+            wrong.append(f"passage {i + 1}: light is how bright it is beyond, 1 being usual and 0 dark")
     for lamp in design.get("lights", []):
         if not good(lamp, 2) or not (0 < lamp[0] < w and 0 < lamp[1] < d):
             wrong.append(f"light {lamp} must be [x, y] inside the room")

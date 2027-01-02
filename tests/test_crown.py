@@ -64,17 +64,46 @@ class Mistakes(unittest.TestCase):
 
     def test_found(self):
         for change in ({"measured": "roughly"}, {"options": []}, {"options": look(profile="gold")}, {"options": look(where="floor")},
-                       {"options": look(drop=9)}, {"options": look(profile="rayne", drop=0.1)}, {"tray": {"from": [0.05, 0.4], "to": [1.6, 3.6], "walls": 2.68}}, {"stock": 0},
+                       {"options": look(drop=9)}, {"options": look(profile="rayne", drop=0.1)}, {"tray": {"from": [0.05, 0.4], "to": [1.6, 3.6], "walls": 2.68}}, {"stock": 0}, {"ceiling": "white"}, {"trim": "#fff"},
                        {"tray": {"from": [0, 0], "to": [2, 4], "walls": 2.68}}, {"tray": {"from": [0.4, 0.4], "to": [1.6, 3.6], "walls": 3}},
                        {"options": look(where="tray", drop=0.2)}, {"tray": None, "options": look(where="tray")}, {"lights": [[5, 5]]},
                        {"options": [{"name": "../a"}]}, {"options": [{"name": "a"}, {"name": "a"}]}, {"options": [{"name": "a", "runs": look()[0]["runs"] * 2}]},
-                       {"passages": [{"wall": "up", "from": 0, "to": 1, "head": 2}]}, {"passages": [{"wall": "east", "from": 1, "to": 9, "head": 2}]}):
+                       {"passages": [{"wall": "up", "from": 0, "to": 1, "head": 2}]}, {"passages": [{"wall": "east", "from": 1, "to": 9, "head": 2}]}, {"passages": [{"wall": "east", "from": 1, "to": 2, "head": 2, "light": -1}]}):
             self.assertTrue(wrong(**change), change)
         self.assertTrue(crown.mistakes(DESIGN, {"room": {"size": [2, 4]}}))
 
     def test_examples(self):
         for path in ROOT.glob("examples/*/crown.json"):
             crown.load(path)
+
+
+class Joinery(unittest.TestCase):
+    def test_panels_lie_inside_the_door_and_apart(self):
+        panels = crown.door_panels(0.9, 2.0)
+        self.assertEqual(len(panels), 6)
+        self.assertAlmostEqual(sum(crown.DOOR["panels"]), 1)
+        for i, (x0, z0, x1, z1) in enumerate(panels):
+            self.assertTrue(0 < x0 < x1 < 0.9 and 0 < z0 < z1 < 2.0)
+            self.assertTrue(all(x1 < a or c < x0 or z1 < b or d < z0 for a, b, c, d in panels[i + 1:]))
+
+    def test_casings_never_overlap_or_leave_the_wall(self):
+        holes, full = [{"from": 0.11, "to": 1.15}, {"from": 1.23, "to": 1.78}], max(a for a, _ in crown.CASING)
+        (a, b), (c, d) = crown.casing_widths(holes, 1.81)
+        self.assertEqual(a, 1)
+        self.assertLessEqual(1.15 + b * full, 1.23 - c * full + 1e-9)
+        self.assertLessEqual(1.78 + d * full, 1.81 + 1e-9)
+
+
+class Light(unittest.TestCase):
+    def test_every_time_sets_every_light(self):
+        for time in crown.TIMES:
+            self.assertEqual(set(crown.strengths(time)), set(crown.LIGHTS))
+
+    def test_white_looks_white_by_day_and_stays_warm_by_night(self):
+        warm = (1.0, 0.8, 0.5)
+        day, night = (crown.strengths(t, warm)["ceiling"] for t in ("morning", "night"))
+        self.assertAlmostEqual(day[0] * warm[0], day[2] * warm[2], 3)
+        self.assertGreater(night[0] * warm[0], night[2] * warm[2])
 
 
 class Cutting(unittest.TestCase):

@@ -11,7 +11,7 @@ walk around in, and writes the cutting list.
 ## Start
 
 You need Python 3.9 or newer, [Blender](https://www.blender.org/download/) 5.0 or newer, and the
-[floor-is-lava](https://github.com/noppanit/floor-is-lava) skill, which supplies the light, the materials and the fit check.
+[floor-is-lava](https://github.com/noppanit/floor-is-lava) skill, which supplies the exposure meter, the furniture shapes and the fit check.
 
 ```bash
 git clone https://github.com/noppanit/floor-is-lava ~/.claude/skills/floor-is-lava
@@ -28,7 +28,7 @@ If floor-is-lava is somewhere else, put its folder in the `FLOOR_IS_LAVA` variab
 | `cuts` | What to buy, the length of each side, and the saw angles | |
 | `preview` | One sheet: a row for each option, a column for each camera | yes |
 | `stills` | The finished pictures. Carries on where it stopped | yes |
-| `walk` | A page to walk around in, where the crown switches on and off | yes |
+| `walk` | A page to walk around in, where the crown, the ceiling lights and the time of day switch. About 45 minutes for two looks on an M1 | yes |
 | `view` | Opens that page on your computer | |
 
 ## Describe your room
@@ -43,11 +43,30 @@ Keep your own room **outside this folder**. Copy `examples/hallway/` somewhere e
 |---|---|
 | `measured` | `"exact"` if you taped every side, otherwise `"estimated"` |
 | `tray` | For a raised ceiling: `from` and `to`, two corners of the raised part, and `walls`, the height of the lower ceiling. The room's own height is then the top of the raised part |
-| `passages` | Openings without a door: `wall`, `from`, `to`, `head`. The space behind them is made up |
+| `passages` | Openings without a door: `wall`, `from`, `to`, `head`, and `light`, 1 being usual and 0 dark. The space behind them is made up |
 | `lights` | `[x, y]` of each downlight |
 | `boards` | `"x"` or `"y"`: which way the floorboards run |
+| `ceiling`, `trim` | Paint colours, such as `"#f7f5f0"`. The walls and the floor have theirs in `room.json` |
+| `blinds` | `true` hangs open slats in the windows |
+| `window_casing` | `false` if the plaster runs straight into the windows, without a moulding around them |
 | `stock` | Length of one stick, for mouldings that are not a product with its own length |
 | `options` | The looks to compare. Each has a `name`, a `label` and `runs`: `where` (`walls` or `tray`) and a `profile`. No runs means no crown, which gives the page its off switch |
+
+A camera called `close` gets its own button on the page, for a look at the moulding from a ladder. For a close-up in high definition:
+
+```bash
+python3 scripts/hocus.py stills my-room/crown.json --camera close --width 2880 --samples 512
+```
+
+## How it gets its light
+
+- **Daylight** is a photographed overcast sky, and a sun that comes through trees. `--time evening` renders another hour.
+- **White balance** is metered with a white ball in the middle of the room, as a photographer would, so paint keeps its colour under warm lamps.
+- **Paint, plaster and oak** come from scans, with their own colour divided out: what you write in the file is the average you get.
+- **The page** has each light baked by itself and adds them up, with [sconce.js](https://github.com/noppanit/sconce.js), so lamps and hours fade
+  into each other. Floors and door handles reflect the room as you move, and the picture sharpens when you stand still.
+
+To match your own paint, photograph it beside something white in the same light, and compare the two, not the photo's raw colour.
 
 ## Mouldings
 
@@ -86,4 +105,5 @@ git config core.hooksPath .githooks
 python3 tests/test_crown.py && python3 tests/test_guard.py
 ```
 
-[Apache License 2.0](LICENSE). The walk-through page loads three.js from the jsDelivr network.
+[Apache License 2.0](LICENSE). The walk-through page loads three.js and sconce.js from the jsDelivr network.
+The first picture downloads about 34 MB of scans into `~/.cache/hocus-domus`: plaster, oak and sky from [Poly Haven](https://polyhaven.com), all CC0.

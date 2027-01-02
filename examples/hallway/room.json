@@ -5,15 +5,15 @@
       4.75,
       2.87
     ],
-    "floor": "#8a7868",
-    "walls": "#d6d1c6",
+    "floor": "#604f41",
+    "walls": "#ccbeab",
     "openings": [
       {
         "wall": "north",
         "kind": "door",
-        "from": 0.11,
-        "to": 1.15,
-        "head": 2.09
+        "from": 0.16,
+        "to": 1.1,
+        "head": 2.05
       },
       {
         "wall": "north",
@@ -26,8 +26,8 @@
     ]
   },
   "sun": {
-    "azimuth": 180,
-    "height": 35
+    "azimuth": 22,
+    "height": 28
   },
   "pieces": [],
   "cameras": [
@@ -69,9 +69,10 @@
       "to": [
         0.15,
         4.7,
-        2.62
+        2.69
       ],
-      "lens": 50
+      "lens": 60,
+      "blur": 11
     }
   ]
 }

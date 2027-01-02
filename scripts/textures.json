@@ -1,0 +1,13 @@
+{
+  "licence": "CC0 1.0, from Poly Haven. Downloaded once into ~/.cache/hocus-domus and checked against these MD5s.",
+  "plaster": {"page": "https://polyhaven.com/a/beige_wall_001", "metres": 3.0, "files": {
+    "Diffuse": ["https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/beige_wall_001/beige_wall_001_diff_4k.jpg", "626521ffbdb51ec8bb35b089b22d2e84"],
+    "Rough": ["https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/beige_wall_001/beige_wall_001_rough_4k.jpg", "8e35f796e1defb23cb471fea3c8efd3f"],
+    "Displacement": ["https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/beige_wall_001/beige_wall_001_disp_4k.jpg", "e4df5ee5f77e9e83eadfa643a1964aa8"]}},
+  "boards": {"page": "https://polyhaven.com/a/wood_floor", "metres": 1.7, "files": {
+    "Diffuse": ["https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/wood_floor/wood_floor_diff_4k.jpg", "0ec20da4eb478c72f34b73e6421d6a9a"],
+    "Rough": ["https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/wood_floor/wood_floor_rough_4k.jpg", "2667e84c12fe5bf05312d224175a64e0"],
+    "Displacement": ["https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/wood_floor/wood_floor_disp_4k.jpg", "6900de8a4600a945de0f0782ec15e416"]}},
+  "sky": {"page": "https://polyhaven.com/a/overcast_soil", "files": {
+    "Sky": ["https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/overcast_soil_1k.hdr", "064f43a150b2d956e500dda95d64290f"]}}
+}

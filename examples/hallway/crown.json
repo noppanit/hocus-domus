@@ -3,10 +3,13 @@
   "measured": "estimated",
   "tray": {"from": [0.47, 0.47], "to": [1.34, 4.28], "walls": 2.74},
   "passages": [
-    {"wall": "east", "from": 2.5, "to": 3.47, "head": 2.42},
+    {"wall": "east", "from": 2.5, "to": 3.47, "head": 2.42, "light": 0.1},
     {"wall": "south", "from": 0.08, "to": 1.73, "head": 2.41}
   ],
   "boards": "y",
+  "blinds": true,
+  "window_casing": false,
+  "ceiling": "#ccbeab",
   "lights": [[0.905, 1.4], [0.905, 3.35]],
   "options": [
     {"name": "bare", "label": "No crown", "runs": []},
